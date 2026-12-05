@@ -27,7 +27,7 @@ def read_raw_file(path : Path) -> list[dict] :
     return rows
 
    
-def load_day(day: str ,raw_dir : Path =Path("data/raw"),db_path: Path = Path("warehouse.db")) -> None :
+def load_day(day: str ,raw_dir : Path =Path("data/raw"),db_path: Path = Path("warehouse.db")) -> str :
 
     batch_id = str(uuid.uuid4()) 
     started = time.perf_counter()               
@@ -133,3 +133,22 @@ def load_day(day: str ,raw_dir : Path =Path("data/raw"),db_path: Path = Path("wa
                 (batch_id, day, rows_read, rows_silver, len(bad), quarantine_rate,
                 dq_gate_status, duration_ms, started_at.isoformat()),
             )
+
+            source_file = path.name
+            conn.execute(
+                "DELETE FROM raw_events WHERE source_file = ?",(source_file,)
+            )
+            raw_rows = [
+                (
+                    batch_id,source_file,ingested_at.isoformat(),
+                    row.get("event_id"),row.get("session_id"),row.get("user_id"),row.get("account_id"),row.get("device_id"),row.get("event_ts_utc"),row.get("event_type"),row.get("app_version"),row.get("channel"),row.get("amount_satang"),row.get("status"),row.get("error_code"),
+                )
+                for row in rows
+            ]
+            conn.executemany(
+            """
+                INSERT INTO raw_events (batch_id,source_file,ingested_at_utc,event_id,session_id,user_id,account_id,device_id,event_ts_utc,event_type,app_version,channel,amount_satang,status,error_code)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """, raw_rows,
+            )
+    return dq_gate_status
