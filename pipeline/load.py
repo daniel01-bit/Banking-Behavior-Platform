@@ -16,8 +16,6 @@ from pipeline.contracts import (
     validate_event_row,
 )
 
- 
-
 
 def read_raw_file(path : Path) -> list[dict] :
     rows =[]
