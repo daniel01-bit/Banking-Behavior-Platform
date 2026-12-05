@@ -1,7 +1,8 @@
-"""Data contracts, DuckDB DDL schemas, and Data Quality (DQ) rules.
+"""Data contracts, SQLite DDL schemas, and Data Quality (DQ) rules.
 
-Day 1: ตรวจสอบค่าคงที่และ DDL ด้านล่างให้เข้าใจครบทุกคอลัมน์
-Day 2 (เขียนด้วยมือเอง): เติมตรรกะกฎ DQ 6 ข้อในฟังก์ชัน `validate_event_row()`
+- ค่าคงที่ของ data contract (event_type, channel, ขอบเขตเงิน/เวลา, DQ gate)
+- DDL ของ SQLite 4 ตาราง: raw_events, silver_events, silver_quarantine, pipeline_runs
+- `validate_event_row()`: กฎ DQ ระดับแถว 5 ข้อ (กฎที่ 6 DUPLICATE_EVENT อยู่ใน pipeline/load.py)
 """
 
 from __future__ import annotations
@@ -27,7 +28,7 @@ VALID_CHANNELS: frozenset[str] = frozenset({"Android", "iOS"})
 VALID_APP_VERSIONS: frozenset[str] = frozenset({"2.3.0", "2.4.0"})
 VALID_STATUSES: frozenset[str] = frozenset({"OK", "FAILED"})
 
-# เก็บเงินเป็น BIGINT หน่วยสตางค์ (1 บาท = 100 สตางค์) ห้ามใช้ FLOAT
+# เก็บเงินเป็น INTEGER หน่วยสตางค์ (1 บาท = 100 สตางค์) ห้ามใช้ FLOAT
 MIN_AMOUNT_SATANG: int = 0
 MAX_AMOUNT_SATANG: int = 10_000_000_000  # 100,000,000.00 THB (100 ล้านบาท)
 
@@ -54,72 +55,81 @@ class RejectReason:
 
 
 # ---------------------------------------------------------------------------
-# 2. DuckDB Table Schemas (4 Core Tables: Raw -> Silver + Quarantine + Runs)
+# 2. SQLite Table Schemas (4 Core Tables: Raw -> Silver + Quarantine + Runs)
+#
+# ชนิดข้อมูลของ SQLite มีแค่ TEXT / INTEGER / REAL / BLOB:
+#   - id และข้อความ -> TEXT
+#   - เวลา -> TEXT แบบ ISO-8601 UTC (เช่น '2026-11-12T14:05:00+00:00') เรียงตามตัวอักษรได้ถูกต้อง
+#   - วันที่ -> TEXT 'YYYY-MM-DD'
+#   - เงิน -> INTEGER หน่วยสตางค์ (SQLite INTEGER เก็บได้ถึง 8 ไบต์ = BIGINT)
+#   - อัตราส่วน -> REAL
+# ตาราง STRICT: ใส่ชนิดผิด (เช่น 100.5 หรือ 'abc' ลงคอลัมน์เงิน) จะ error ทันที ไม่เก็บเงียบๆ
+# raw_events ไม่ STRICT โดยตั้งใจ: ชั้น raw ต้องรับค่าดิบได้ทุกแบบ แม้จะเสีย
 # ---------------------------------------------------------------------------
 
 RAW_EVENTS_DDL = """
 CREATE TABLE IF NOT EXISTS raw_events (
-    batch_id         VARCHAR NOT NULL,
-    source_file      VARCHAR NOT NULL,
-    ingested_at_utc  TIMESTAMPTZ NOT NULL,
-    event_id         VARCHAR,
-    session_id       VARCHAR,
-    user_id          VARCHAR,
-    account_id       VARCHAR,
-    device_id        VARCHAR,
-    event_ts_utc     VARCHAR,
-    event_type       VARCHAR,
-    app_version      VARCHAR,
-    channel          VARCHAR,
-    amount_satang    BIGINT,
-    status           VARCHAR,
-    error_code       VARCHAR
+    batch_id         TEXT NOT NULL,
+    source_file      TEXT NOT NULL,
+    ingested_at_utc  TEXT NOT NULL,
+    event_id         TEXT,
+    session_id       TEXT,
+    user_id          TEXT,
+    account_id       TEXT,
+    device_id        TEXT,
+    event_ts_utc     TEXT,
+    event_type       TEXT,
+    app_version      TEXT,
+    channel          TEXT,
+    amount_satang,                  -- ไม่ระบุชนิด: เก็บค่าดิบตามที่มา ไม่แปลง
+    status           TEXT,
+    error_code       TEXT
 );
 """
 
 SILVER_EVENTS_DDL = """
 CREATE TABLE IF NOT EXISTS silver_events (
-    event_id         VARCHAR PRIMARY KEY,
-    session_id       VARCHAR NOT NULL,
-    user_id          VARCHAR NOT NULL,
-    account_id       VARCHAR NOT NULL,
-    device_id        VARCHAR NOT NULL,
-    event_ts_utc     TIMESTAMPTZ NOT NULL,
-    event_date       DATE NOT NULL,
-    event_type       VARCHAR NOT NULL,
-    app_version      VARCHAR NOT NULL,
-    channel          VARCHAR NOT NULL,
-    amount_satang    BIGINT NOT NULL,
-    status           VARCHAR NOT NULL,
-    error_code       VARCHAR,
-    batch_id         VARCHAR NOT NULL,
-    ingested_at_utc  TIMESTAMPTZ NOT NULL
-);
+    event_id         TEXT PRIMARY KEY,
+    session_id       TEXT NOT NULL,
+    user_id          TEXT NOT NULL,
+    account_id       TEXT NOT NULL,
+    device_id        TEXT NOT NULL,
+    event_ts_utc     TEXT NOT NULL,
+    event_date       TEXT NOT NULL,
+    event_type       TEXT NOT NULL,
+    app_version      TEXT NOT NULL,
+    channel          TEXT NOT NULL,
+    amount_satang    INTEGER NOT NULL CHECK (amount_satang >= 0),
+    status           TEXT NOT NULL CHECK (status IN ('OK', 'FAILED')),
+    error_code       TEXT,
+    batch_id         TEXT NOT NULL,
+    ingested_at_utc  TEXT NOT NULL
+) STRICT;
 """
 
 SILVER_QUARANTINE_DDL = """
 CREATE TABLE IF NOT EXISTS silver_quarantine (
-    batch_id            VARCHAR NOT NULL,
-    source_file         VARCHAR NOT NULL,
-    event_id            VARCHAR,
-    reject_reason       VARCHAR NOT NULL,
-    raw_payload         VARCHAR NOT NULL,
-    quarantined_at_utc  TIMESTAMPTZ NOT NULL
-);
+    batch_id            TEXT NOT NULL,
+    source_file         TEXT NOT NULL,
+    event_id            TEXT,
+    reject_reason       TEXT NOT NULL,
+    raw_payload         TEXT NOT NULL,
+    quarantined_at_utc  TEXT NOT NULL
+) STRICT;
 """
 
 PIPELINE_RUNS_DDL = """
 CREATE TABLE IF NOT EXISTS pipeline_runs (
-    run_id            VARCHAR PRIMARY KEY,
-    run_date          DATE NOT NULL,
+    run_id            TEXT PRIMARY KEY,
+    run_date          TEXT NOT NULL,
     rows_read         INTEGER NOT NULL,
     rows_silver       INTEGER NOT NULL,
     rows_quarantined  INTEGER NOT NULL,
-    quarantine_rate   DOUBLE NOT NULL,
-    dq_gate_status    VARCHAR NOT NULL,  -- 'PASS' หรือ 'HALTED'
+    quarantine_rate   REAL NOT NULL,
+    dq_gate_status    TEXT NOT NULL CHECK (dq_gate_status IN ('PASS', 'HALTED')),
     duration_ms       INTEGER NOT NULL,
-    started_at_utc    TIMESTAMPTZ NOT NULL
-);
+    started_at_utc    TEXT NOT NULL
+) STRICT;
 """
 
 ALL_CORE_DDLS: tuple[str, ...] = (
@@ -131,7 +141,7 @@ ALL_CORE_DDLS: tuple[str, ...] = (
 
 
 # ---------------------------------------------------------------------------
-# 3. Row-Level DQ Validator (Day 2: ให้ Daniel เขียนเอง!)
+# 3. Row-Level DQ Validator
 # ---------------------------------------------------------------------------
 
 def parse_utc_timestamp(raw_ts: Any) -> datetime | None:
@@ -151,13 +161,19 @@ def validate_event_row(
     row: dict[str, Any],
     ingested_at_utc: datetime,
 ) -> tuple[bool, str | None]:
+    """ตรวจแถว 1 แถวก่อนขึ้น silver ด้วยกฎ 5 ข้อ (คืนเหตุผลของกฎแรกที่ไม่ผ่าน).
 
-     # กฎ 1: required fields
+    Returns:
+        (True, None) ถ้าผ่านทุกกฎ, (False, RejectReason.*) ถ้าไม่ผ่าน
+    ingested_at_utc คือเวลาอ้างอิงของกฎเวลา (ดู docs/decision_log.md) ไม่ใช่ datetime.now()
+    status == 'FAILED' ไม่ถือว่าเสีย: เป็นเหตุการณ์จริงที่ต้องขึ้น silver
+    """
+    # กฎ 1: required fields
     for field in ("event_id","session_id","user_id","account_id","device_id") :
         value = row.get(field)
         if value is None or str(value).strip() =="":
             return False , RejectReason.MISSING_REQUIRED_FIELD
-     # กฎ 2: event_type
+    # กฎ 2: event_type
     if row.get("event_type") not in VALID_EVENT_TYPES :
         return False, RejectReason.INVALID_EVENT_TYPE
     # กฎ 3 : valid_channel

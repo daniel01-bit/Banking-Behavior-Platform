@@ -1,0 +1,22 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+.env
+.vscode/
+
+# SQLite warehouse
+*.db
+*.db-journal
+*.sqlite3
+
+logs/
+*.log
+
+data/raw/
+data/truth/
+data/warehouse/
+reports/*.png
+reports/latest_insights.md

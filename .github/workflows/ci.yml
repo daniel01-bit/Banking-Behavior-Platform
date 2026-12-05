@@ -1,0 +1,24 @@
+name: CI
+
+# ยกมาจาก financial-etl-pipeline/.github/workflows/ci.yml
+# รันเทสต์ + ruff ทุกครั้งที่ push เข้า main หรือเปิด PR
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+          allow-prereleases: true
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q -rs
+      - run: pip install ruff
+      - run: ruff check .
