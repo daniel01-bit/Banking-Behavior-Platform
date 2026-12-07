@@ -49,9 +49,14 @@
 - **Reconciliation:** `rows_read = rows_silver + rows_quarantined` เสมอ
 - event มาสายได้ `event_date` จากเวลาจริง ไม่ใช่จากชื่อไฟล์
 
-## 5. Mart และ dashboard (วันที่ 3)
-- เกณฑ์รายงาน: ยอดโอนสะสมต่อบัญชีต่อวันเกิน 50,000 บาท (5,000,000 สตางค์) ตัดสินใจตอนเขียน mart ว่านับ event_type ไหน
-- dashboard อ่านจาก mart เท่านั้น ไม่ query silver ตรง
+## 5. Gold marts, PDPA และ dashboard (วันที่ 3)
+- `sql/marts.sql` สร้าง 9 ตาราง `mart_*` ใหม่ทั้งหมดทุกรอบ (DROP + CREATE ใน transaction เดียว) เรียกผ่าน `pipeline/marts.py` และท้าย `run_all`
+- **เกณฑ์วงเงิน:** ยอด `transfer_complete` สะสมต่อบัญชีต่อวันเกิน 50,000 บาท (5,000,000 สตางค์) เก็บรายการแรกที่ทำให้เกิน
+- **Structuring:** โอนสำเร็จ ≥ 4 ครั้งในหน้าต่าง 60 นาที ทุกครั้ง < 50,000 บาท รวม > 50,000 บาท
+- **Dormant:** ไม่มี `transfer_complete` ≥ 14 วัน นับถึงวันล่าสุดที่มีข้อมูล (ไม่ใช้ `now()`)
+- **PDPA:** `dim_users` เก็บแค่ `national_id_hash` (SHA-256 + salt จาก env `PII_SALT`), `phone_masked` (4 ตัวท้าย), `full_name_masked` ข้อมูลจริงไม่ลง DB
+- detector (`pipeline/detectors.py`) และ dashboard (`pipeline/report.py`, `app.py`) อ่านจาก `mart_*` เท่านั้น มีเพียง `pipeline/evaluate_truth.py` ที่อ่าน `truth.json`
+- **เกณฑ์จบ:** ตัวเลขบน dashboard ตรงกับ SQL บน silver (`tests/test_marts.py::test_dashboard_numbers_match_sql`)
 
 ## 6. วิธีเช็กว่าเป็นไปตามสเปก
 ```

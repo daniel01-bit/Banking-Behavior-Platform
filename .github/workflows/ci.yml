@@ -22,3 +22,8 @@ jobs:
       - run: python -m pytest -q -rs
       - run: pip install ruff
       - run: ruff check .
+      - name: End-to-end run + detector scores (Step Summary)
+        run: |
+          python -m generator.generate_data --seed 42 --days 30
+          python -m pipeline.run_all
+          python -m pipeline.evaluate_truth

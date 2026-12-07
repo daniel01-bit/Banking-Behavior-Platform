@@ -1,0 +1,4 @@
+# ใช้เฉพาะตอนเปิด dashboard (CI ไม่ต้องลง)
+-r requirements.txt
+streamlit>=1.50
+pandas>=2.2

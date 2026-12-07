@@ -81,6 +81,26 @@ def _build_users(rng: random.Random, n_users: int, start_date: date) -> list[Use
     return users
 
 
+_FIRST_NAMES = ("สมชาย", "สมหญิง", "วิชัย", "มาลี", "ประเสริฐ", "อรุณี", "ธนพล", "กนกวรรณ", "ณัฐวุฒิ", "พิมพ์ชนก")
+_LAST_NAMES = ("ใจดี", "สุขสันต์", "ทองดี", "ศรีสุข", "แก้วมณี", "บุญมา", "รัตนชัย", "วงศ์ทอง")
+
+
+def _fake_national_id(rng: random.Random) -> str:
+    """เลขบัตรประชาชนปลอม 13 หลักที่ checksum ถูกต้อง (สูตรเดียวกับบัตรจริง)."""
+    digits = [rng.randint(1, 8)] + [rng.randint(0, 9) for _ in range(11)]
+    check = (11 - sum(d * (13 - i) for i, d in enumerate(digits)) % 11) % 10
+    return "".join(str(d) for d in digits) + str(check)
+
+
+def _fake_pii(rng: random.Random) -> dict[str, str]:
+    """ข้อมูลส่วนบุคคลปลอมสำหรับฝึก PDPA masking (ใช้ rng แยก ไม่กระทบ event)."""
+    return {
+        "full_name": f"{rng.choice(_FIRST_NAMES)} {rng.choice(_LAST_NAMES)}",
+        "national_id": _fake_national_id(rng),
+        "phone": f"0{rng.choice((6, 8, 9))}{rng.randint(0, 99_999_999):08d}",
+    }
+
+
 def _version_for_user(user: UserProfile, day_offset: int) -> str:
     if day_offset >= RELEASE_DAY_OFFSET and user.upgrades_to_v24:
         return REGRESSED_VERSION
@@ -394,9 +414,10 @@ def generate_dataset(
 
     # --- 4. Write dim_users.jsonl, daily events JSONL, and truth.json ---
     users_path = raw_dir / "dim_users.jsonl"
+    pii_rng = random.Random(seed * 1_000 + 7)  # rng แยก: เพิ่ม PII แล้ว event ทุกแถวยังเหมือนเดิม
     with users_path.open("w", encoding="utf-8", newline="\n") as f:
         for u in users:
-            f.write(json.dumps(asdict(u), sort_keys=True) + "\n")
+            f.write(json.dumps(asdict(u) | _fake_pii(pii_rng), ensure_ascii=False, sort_keys=True) + "\n")
 
     total_written = 0
     file_hashes: dict[str, str] = {}

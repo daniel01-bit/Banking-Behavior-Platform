@@ -8,6 +8,7 @@ from contextlib import closing
 from pathlib import Path
 
 from pipeline.load import load_day
+from pipeline.marts import build_marts
 
 
 def find_days(raw_dir : Path) -> list[str] :
@@ -54,6 +55,11 @@ def main() -> None :
 
     print(f"\n{len(results)} days loaded, {len(halted)} halted: {halted or '-'}")
     print_summary(args.db)
+
+    # Gold: สร้าง dim_users (masked) + mart ทั้งหมดใหม่หลังโหลดครบทุกวัน
+    print("\nGold marts:")
+    for table, n in build_marts(db_path=args.db, raw_dir=args.raw_dir).items():
+        print(f"  {table:<28} {n:>6,}")
 
 if __name__ == "__main__" :
     main()
