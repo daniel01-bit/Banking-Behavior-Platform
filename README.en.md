@@ -76,7 +76,7 @@ flowchart LR
 | PDPA | `pipeline/pii.py` | Before `dim_users`: national ID → SHA-256 + salt (`PII_SALT`), phone keeps the last 4 digits, name keeps the first name + last-name initial. |
 | Gold marts | `sql/marts.sql`, `pipeline/marts.py` | 9 marts rebuilt from scratch (DROP + CREATE) in one transaction. |
 | Detectors | `pipeline/detectors.py`, `pipeline/evaluate_truth.py` | Read marts only, never the answer key. `evaluate_truth` scores them against `truth.json` and writes a table to the GitHub Step Summary. |
-| Dashboard | `app.py`, `pipeline/report.py`, `.streamlit/config.toml` | Streamlit in a navy theme with dark and light modes (follows the system; switch via ⋮ → Settings), reading marts only: KPIs, channel share, bad-row trend, over-limit transfers, structuring, dormant customers, run log. If `warehouse.db` is missing, the app generates the data and runs the pipeline on first load. |
+| Dashboard | `app.py`, `pipeline/report.py`, `.streamlit/config.toml` | Streamlit in a navy theme with a dark-mode switch next to the title (on by default; off gives light mode), reading marts only: KPIs, channel share, bad-row trend, over-limit transfers, structuring, dormant customers, run log. If `warehouse.db` is missing, the app generates the data and runs the pipeline on first load. |
 
 ### Gold marts
 

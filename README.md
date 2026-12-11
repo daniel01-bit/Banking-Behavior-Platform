@@ -75,7 +75,7 @@ flowchart LR
 | PDPA | `pipeline/pii.py` | ก่อนลง `dim_users`: เลขบัตร → SHA-256 + salt (`PII_SALT`), เบอร์เหลือ 4 ตัวท้าย, ชื่อเหลือ "ชื่อต้น + อักษรแรกของนามสกุล" |
 | Gold marts | `sql/marts.sql`, `pipeline/marts.py` | 9 mart สร้างใหม่ทั้งหมด (DROP + CREATE) ใน transaction เดียว |
 | Detectors | `pipeline/detectors.py`, `pipeline/evaluate_truth.py` | อ่านจาก mart เท่านั้น ไม่แตะเฉลย แล้ว `evaluate_truth` เทียบผลกับ `truth.json` และเขียนตารางลง GitHub Step Summary |
-| Dashboard | `app.py`, `pipeline/report.py`, `.streamlit/config.toml` | Streamlit ธีมน้ำเงินเข้ม มีโหมดมืดและโหมดสว่าง (ตามระบบของผู้ใช้ สลับได้ที่เมนู ⋮ → Settings) อ่านจาก mart เท่านั้น: KPI, สัดส่วนช่องทาง, แนวโน้มแถวเสีย, รายการเกินวงเงิน, structuring, ลูกค้าหยุดใช้งาน, run log ถ้ายังไม่มี `warehouse.db` แอปจะสร้างข้อมูลและรัน pipeline เองครั้งแรก |
+| Dashboard | `app.py`, `pipeline/report.py`, `.streamlit/config.toml` | Streamlit ธีมน้ำเงินเข้ม มีสวิตช์ "โหมดมืด" ข้างชื่อแอป (เปิดเป็นค่าเริ่มต้น ปิดแล้วเป็นโหมดสว่าง) อ่านจาก mart เท่านั้น: KPI, สัดส่วนช่องทาง, แนวโน้มแถวเสีย, รายการเกินวงเงิน, structuring, ลูกค้าหยุดใช้งาน, run log ถ้ายังไม่มี `warehouse.db` แอปจะสร้างข้อมูลและรัน pipeline เองครั้งแรก |
 
 ### Gold marts
 

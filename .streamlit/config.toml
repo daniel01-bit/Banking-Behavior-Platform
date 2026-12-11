@@ -1,11 +1,11 @@
-# ธีมน้ำเงินเข้ม (navy) มีทั้งโหมดมืดและโหมดสว่าง
-# ค่าเริ่มต้นตามระบบของผู้ใช้ สลับเองได้ที่เมนู ⋮ → Settings → Theme
+# ธีมน้ำเงินเข้ม (navy) โหมดมืดเป็นค่าเริ่มต้น
+# สวิตช์ "โหมดมืด" ข้างชื่อแอปสลับเป็นโหมดสว่างด้วย CSS (ดู LIGHT_CSS ใน app.py)
+# เพราะ Streamlit เปลี่ยนธีมจากโค้ดไม่ได้
 [theme]
+base = "dark"
 font = "sans serif"
 baseRadius = "medium"
 showWidgetBorder = true
-
-[theme.dark]
 primaryColor = "#4C8DFF"
 backgroundColor = "#0A1324"
 secondaryBackgroundColor = "#13213D"
@@ -14,18 +14,7 @@ borderColor = "#243A60"
 dataframeBorderColor = "#243A60"
 dataframeHeaderBackgroundColor = "#172848"
 linkColor = "#7FB3FF"
-chartCategoricalColors = ["#4C8DFF", "#7FD1FF", "#F2B84B", "#9AA8C7", "#5ED3A8", "#FF7A85"]
-
-[theme.light]
-primaryColor = "#1E4FA3"
-backgroundColor = "#F4F7FC"
-secondaryBackgroundColor = "#E2E9F5"
-textColor = "#0E1C38"
-borderColor = "#C6D3E8"
-dataframeBorderColor = "#C6D3E8"
-dataframeHeaderBackgroundColor = "#DCE5F3"
-linkColor = "#1E4FA3"
-chartCategoricalColors = ["#1E4FA3", "#3FA2D9", "#D98E04", "#5B6B8C", "#1F9E73", "#D64555"]
+chartCategoricalColors = ["#4C8DFF", "#F2B84B", "#7FD1FF", "#9AA8C7", "#5ED3A8", "#FF7A85"]
 
 [server]
 headless = true
