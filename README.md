@@ -176,5 +176,5 @@ GitHub Actions (`.github/workflows/ci.yml`) รัน `pytest`, `ruff` และ
 
 โปรเจกต์นี้พัฒนาโดยเจ้าของ repo โดยมี AI (Claude) ช่วยสอน ไกด์ และรีวิว
 
-- **ผมเขียนเอง (AI สอนทีละขั้นและรีวิวโค้ด):** กฎ DQ 5 ข้อใน `validate_event_row()`, `load_day()` (transaction, upsert, quarantine, run log, DQ gate), `run_all()` และการตัดสินใจในหัวข้อด้านบน
-- **ให้ AI ช่วยเขียน:** แปลง DDL เป็น SQLite และ `SPEC.md`, generator ข้อมูลสังเคราะห์, เทสต์จาก spec, CI, Gold marts (`sql/marts.sql`), PDPA masking, detectors + evaluator, dashboard Streamlit และ README ทุกส่วนผ่านเทสต์และ CI ชุดเดียวกัน
+- **ผมเขียนเอง (AI รีวิวโค้ด):** กฎ DQ 5 ข้อใน `validate_event_row()`, `load_day()` (transaction, upsert, quarantine, run log, DQ gate), `run_all()` และการตัดสินใจในหัวข้อด้านบน
+- **ให้ AI ช่วยเขียน:** แปลง DDL เป็น SQLite และ `SPEC.md`, generator ข้อมูลสังเคราะห์, เทสต์จาก spec, CI, Gold marts (`sql/marts.sql`), PDPA masking, detectors + evaluator, dashboard Streamlit ทุกส่วนผ่านเทสต์และ CI ชุดเดียวกัน
