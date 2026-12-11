@@ -1,128 +1,180 @@
-# Banking Behavior Platform (Truth-Harness Data Engineering Pipeline)
+# Banking-Behavior-Platform
 
-> **สถานะ (11 ธ.ค. 2026): v1 เสร็จ** Pipeline ครบ Raw → Silver/Quarantine → Gold marts → Detectors → Dashboard เทสต์ 68 ข้อผ่าน, CI รัน end-to-end ทุก push และ detector จับเหตุการณ์ที่ฝังไว้ได้ครบ (Precision/Recall 100% ที่ seed 42)
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/)
+[![CI](https://github.com/daniel01-bit/Banking-Behavior-Platform/actions/workflows/ci.yml/badge.svg)](https://github.com/daniel01-bit/Banking-Behavior-Platform/actions/workflows/ci.yml)
 
-**Live dashboard:** https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/
+🇹🇭 ภาษาไทย | [🇬🇧 English](README.en.md)
 
-![Dashboard](docs/img/dashboard.png)
+Data pipeline แบบ Medallion (Python + SQLite) สำหรับข้อมูลพฤติกรรมการใช้แอปธนาคาร: อ่าน event ดิบรายวัน → ตรวจคุณภาพและแยกแถวเสียพร้อมเหตุผล → โหลดลง silver แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ → สร้าง Gold marts ด้วย SQL (เช็กวงเงินโอน 50,000 บาท/วัน, structuring, ลูกค้าหยุดใช้งาน) → detector จับเหตุการณ์ผิดปกติ แล้ววัดผลเทียบกับเฉลย
 
-โปรเจกต์ Data Engineering แบบ Medallion (`Raw -> Silver + Quarantine -> DQ Gate -> Gold SQL Marts -> Detectors`) บน **SQLite** สำหรับจำลองและตรวจจับพฤติกรรมแอปธนาคาร
+**ลองเปิด dashboard:** https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/
 
-> **ข้อจำกัดสำคัญ (อ่านก่อน):** โปรเจกต์นี้ใช้ **ข้อมูลสังเคราะห์** ที่ฝังเหตุการณ์ไว้พร้อมไฟล์เฉลยลับ (`data/truth/truth.json`) ตัวเลข Precision/Recall ที่วัดได้ **พิสูจน์ว่า Pipeline และตัวตรวจจับทำงานถูกต้องตามที่ออกแบบ ไม่ได้พิสูจน์ว่าค้นพบพฤติกรรมลูกค้าธนาคารจริง**
-
----
-
-## สถาปัตยกรรม
-
-```mermaid
-flowchart LR
-    GEN["Generator (seed + truth.json)"] --> RAW["Raw / Bronze"]
-    RAW --> DQ{"DQ Gate"}
-    DQ -->|"Bad rows"| QUAR["Quarantine"]
-    DQ -->|"Bad rate > 15%"| HALT["Circuit Breaker HALT"]
-    DQ -->|"Pass"| SILVER["Silver (UTC, Deduped)"]
-    SILVER --> GOLD["Gold SQL Marts"]
-    GOLD --> DET["Detectors (ห้ามอ่าน truth.json)"]
-    DET --> EVAL["Evaluator เทียบ truth.json"]
+```text
+generator (seed 42) ──► data/raw/events_YYYY-MM-DD.jsonl ──► load_day() ──► warehouse.db
+        │                                                        │            ├─ raw_events          (ดิบ ตามที่ได้รับ)
+        │                                                        │            ├─ silver_events       (สะอาด, UTC, ไม่ซ้ำ)
+        │                                                        │            ├─ silver_quarantine   (แถวเสีย + reject_reason)
+        │                                                        │            ├─ pipeline_runs       (ผลของแต่ละรอบ)
+        │                                          DQ gate > 15% → HALTED     ├─ dim_users           (PII ถูก mask แล้ว)
+        │                                                                     └─ mart_* 9 ตาราง     (Gold, sql/marts.sql)
+        ▼                                                                              │
+data/truth/truth.json  ◄──── evaluate_truth (Precision / Recall) ◄──── detectors ◄─────┤
+(เฉลย detector ห้ามอ่าน)                                                                └──► app.py (Streamlit)
 ```
 
 ---
 
-## ความคืบหน้า
+## สถานะจริง (อ่านก่อน)
 
-- [x] **Day 1 (5 ธ.ค.):** SPEC.md, DDL SQLite (STRICT + CHECK), กฎ DQ 5 ข้อใน `validate_event_row()`
-- [x] **Day 2 (5 ธ.ค.):** `load_day()` รันซ้ำได้ (upsert silver, quarantine พร้อมเหตุผล, raw_events, `pipeline_runs`, DQ gate 15%) + `run_all` 30 วัน
-- [x] **Day 3 (7 ธ.ค.):** Gold marts 9 ตาราง (`sql/marts.sql`), PDPA masking, detectors + evaluator, Streamlit dashboard
-- [x] **CI:** GitHub Actions (pytest + ruff)
-- [x] **Day 4 (11 ธ.ค.):** dashboard สร้าง warehouse เองถ้ายังไม่มี (พร้อม deploy บน Streamlit Community Cloud), README ฉบับสมบูรณ์ + ภาพ dashboard, หัวข้อ "สิ่งที่ผมตัดสินใจ"
+- **v1 เสร็จ (11 ธ.ค. 2026):** ใช้งานได้ครบตั้งแต่ต้นจนปลาย มีเทสต์ 68 ตัว และ CI (`pytest` + `ruff` + รัน pipeline จริงทั้ง 30 วัน) ทุกครั้งที่ push
+- **ข้อมูลเป็นข้อมูลสังเคราะห์ทั้งหมด** generator สร้างผู้ใช้ 600 คน × 30 วัน (พ.ย. 2026) และฝังเหตุการณ์ไว้ 3 แบบ (แอปล่ม, release ที่ทำให้โอนสำเร็จน้อยลง, structuring) พร้อมไฟล์เฉลย `truth.json`
+- ตัวเลข Precision/Recall ด้านล่าง **พิสูจน์ว่า pipeline และ detector ทำงานถูกตามที่ออกแบบ ไม่ได้พิสูจน์ว่าจับพฤติกรรมลูกค้าธนาคารจริงได้**
+- ข้อมูลส่วนบุคคล (ชื่อ, เลขบัตร, เบอร์โทร) เป็นของปลอมจาก generator ทั้งหมด
 
 ---
 
-## วิธีรัน
+## ระบบทำงานอย่างไร
+
+| ส่วน | ไฟล์ | ทำอะไร |
+| :--- | :--- | :--- |
+| Generator | `generator/generate_data.py` | สร้าง `events_YYYY-MM-DD.jsonl` 30 ไฟล์ + `dim_users.jsonl` + `truth.json` จาก seed คงที่ ใส่แถวเสีย ~2%, `event_id` ซ้ำ ~3%, มาสาย ~2% |
+| Contracts | `pipeline/contracts.py` | DDL ของ SQLite (`STRICT` + `CHECK`) และกฎ DQ 5 ข้อใน `validate_event_row()`: `MISSING_REQUIRED_FIELD`, `INVALID_EVENT_TYPE`, `INVALID_CHANNEL_OR_VERSION`, `INVALID_AMOUNT`, `INVALID_TIMESTAMP` คืนเหตุผลของกฎแรกที่ไม่ผ่าน |
+| Load | `pipeline/load.py` | `load_day()` หนึ่งไฟล์ต่อหนึ่ง transaction: เก็บดิบลง `raw_events`, แถวเสียลง `silver_quarantine`, dedup ตาม `event_id` (เฉพาะแถวที่ผ่านกฎ), upsert ลง `silver_events` ด้วย `ON CONFLICT DO UPDATE`, บันทึก `pipeline_runs` ถ้าแถวเสียเกิน 15% วันนั้นเป็น `HALTED` |
+| Orchestrator | `pipeline/run_all.py` | วนทุกไฟล์ใน `data/raw` ตามลำดับวัน วันที่ HALTED ไม่หยุดวันอื่น จบแล้วสร้าง Gold marts |
+| PDPA | `pipeline/pii.py` | ก่อนลง `dim_users`: เลขบัตร → SHA-256 + salt (`PII_SALT`), เบอร์เหลือ 4 ตัวท้าย, ชื่อเหลือ "ชื่อต้น + อักษรแรกของนามสกุล" |
+| Gold marts | `sql/marts.sql`, `pipeline/marts.py` | 9 mart สร้างใหม่ทั้งหมด (DROP + CREATE) ใน transaction เดียว |
+| Detectors | `pipeline/detectors.py`, `pipeline/evaluate_truth.py` | อ่านจาก mart เท่านั้น ไม่แตะเฉลย แล้ว `evaluate_truth` เทียบผลกับ `truth.json` และเขียนตารางลง GitHub Step Summary |
+| Dashboard | `app.py`, `pipeline/report.py` | Streamlit อ่านจาก mart เท่านั้น: KPI, สัดส่วนช่องทาง, แนวโน้มแถวเสีย, รายการเกินวงเงิน, structuring, ลูกค้าหยุดใช้งาน, run log ถ้ายังไม่มี `warehouse.db` แอปจะสร้างข้อมูลและรัน pipeline เองครั้งแรก |
+
+### Gold marts
+
+| ตาราง | ตอบคำถาม |
+| :--- | :--- |
+| `mart_over_limit` | รายการแรกที่ทำให้ยอดโอนสะสมของบัญชีในวันนั้นเกิน 50,000 บาท (`SUM() OVER (PARTITION BY account_id, event_date ORDER BY event_ts_utc, event_id)`) |
+| `mart_structuring_alerts` | โอนสำเร็จ ≥ 4 ครั้งใน 60 นาที ครั้งละไม่ถึง 50,000 แต่รวมเกิน 50,000 (หน้าต่างเลื่อน `RANGE BETWEEN 3600 PRECEDING AND CURRENT ROW`) |
+| `mart_dormant_customers` | ลูกค้าที่ไม่มีธุรกรรม 14 วันขึ้นไป |
+| `mart_customer_daily` | สรุปรายวันต่อลูกค้า: events, sessions, โอนสำเร็จ/ล้มเหลว, ยอดเงิน |
+| `mart_channel_daily` | สัดส่วน Android / iOS รายวัน |
+| `mart_transfer_funnel_daily` | start → confirm → complete ต่อวัน × ช่องทาง × เวอร์ชันแอป |
+| `mart_hourly_health` | อัตราโอนล้มเหลวรายชั่วโมง |
+| `mart_dq_daily`, `mart_quarantine_reasons` | แถวเสียรายวันและเหตุผล |
+
+### ภาพหน้าจอ
+
+![Dashboard](docs/img/dashboard.png)
+
+---
+
+## ผลลัพธ์ (seed 42)
+
+- อ่าน 30,570 แถว → silver 29,144 + quarantine 1,426 (`rows_read = silver + quarantine` ทุกวัน) ไม่มีวัน HALTED
+- เหตุผลของแถวเสีย: `DUPLICATE_EVENT` 860, `MISSING_REQUIRED_FIELD` 153, `INVALID_AMOUNT` 148, `INVALID_TIMESTAMP` 136, `INVALID_EVENT_TYPE` 129
+- 169 บัญชี-วันที่ยอดโอนเกิน 50,000 บาท, 5 เคส structuring, 5 ลูกค้าไม่โอน 14 วันขึ้นไป
+
+| เหตุการณ์ที่ฝังไว้ | Precision | Recall |
+| :--- | ---: | ---: |
+| app_outage (ชั่วโมงที่ล่ม) | 100% | 100% |
+| release_regression (Android 2.4.0) | 100% | 100% |
+| structuring (บัญชี + วัน) | 100% | 100% |
+
+ลองกับ seed อื่นด้วย: seed 7 ได้ 100% เหมือนกัน แต่ seed 123 detector แอปล่มจับได้ 1 จาก 2 ชั่วโมง (ดูข้อจำกัด)
+
+---
+
+## วิธีใช้งาน
+
+ทดสอบกับ Python 3.12 ขึ้นไป (CI ใช้ 3.15) ฐานข้อมูลใช้ `sqlite3` ที่มากับ Python
 
 ```powershell
 python -m pip install -r requirements.txt
-python -m generator.generate_data --seed 42 --days 30   # สร้าง data/raw + data/truth (ไม่ได้อยู่ใน git)
+
+python -m generator.generate_data --seed 42 --days 30   # สร้าง data/raw + data/truth (ไม่อยู่ใน git)
 python -m pipeline.run_all                              # โหลด 30 วัน + สร้าง Gold marts -> warehouse.db
 python -m pipeline.evaluate_truth                       # Precision / Recall เทียบ truth.json
 ```
 
-เปิด dashboard:
+รัน `run_all` ซ้ำกี่รอบจำนวนแถวก็เท่าเดิม ไฟล์ที่ได้: `warehouse.db` (เปลี่ยนที่อยู่ได้ด้วย `--db`)
+
+### Dashboard (Streamlit)
 
 ```powershell
 python -m pip install -r requirements-app.txt
-streamlit run app.py
+python -m streamlit run app.py
 ```
 
-ถ้ายังไม่มี `warehouse.db` ตัว app จะรัน generator (seed 42) → `run_all` → Gold marts ให้เองครั้งแรก (~10 วินาที) จึง deploy บน [Streamlit Community Cloud](https://share.streamlit.io) ได้ทันที: เลือก repo นี้, branch `main`, main file `app.py`, ใน Advanced settings เลือก Python 3.12 ขึ้นไป
+เปิดที่ http://localhost:8501 ถ้ายังไม่มี `warehouse.db` แอปจะรัน generator (seed 42) → `run_all` → Gold marts ให้เองครั้งแรก (~10–30 วินาที) เปลี่ยนที่อยู่ฐานข้อมูลได้ด้วยตัวแปร `WAREHOUSE_DB`
 
-รันเทสต์:
+แอปนี้ deploy ไว้ที่ https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/ (Streamlit Community Cloud จาก branch `main`)
+
+**ขึ้น Streamlit Community Cloud:** ที่ share.streamlit.io เลือก Create app → repo `daniel01-bit/Banking-Behavior-Platform`, branch `main`, ไฟล์ `app.py` (Advanced settings: Python 3.12) → Deploy
+
+### ตัวอย่าง query
+
+```sql
+-- รายการแรกที่ทำให้บัญชีโอนเกิน 50,000 บาทในวันนั้น
+SELECT event_date, account_id, crossing_event_id,
+       crossing_amount_satang / 100.0     AS crossing_thb,
+       running_satang_at_crossing / 100.0 AS running_thb
+FROM mart_over_limit
+ORDER BY event_date, account_id
+LIMIT 10;
+
+-- ผลของแต่ละวัน (รอบล่าสุด)
+SELECT run_date, rows_read, rows_silver, rows_quarantined, dq_gate_status
+FROM mart_dq_daily
+ORDER BY run_date;
+```
+
+---
+
+## เทสต์ CI และ lint
 
 ```powershell
-python -m pytest -q
-ruff check .
+python -m pytest -q          # 68 tests ไม่ต้องต่อเน็ต
+python -m ruff check .       # lint ตาม ruff.toml
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) รัน `pytest`, `ruff` และรัน pipeline จริง 30 วันแล้วเขียนตาราง Precision/Recall ลง Step Summary ทุกครั้งที่ push เข้า `main` และทุก pull request เทสต์ครอบคลุม: กฎ DQ ทีละข้อ, รันวันเดิมซ้ำแล้วแถวไม่เพิ่ม, dedup, late arrival, DQ gate 15%, `rows_read = silver + quarantine`, `run_all` ครบทุกวันตามลำดับ, ตัวเลขใน mart ตรงกับการคำนวณจาก silver ตรงๆ, PII ไม่หลุดเข้า DB (dump ทั้ง DB แล้วหาไม่เจอ) และ detector
 
 ---
 
 ## สิ่งที่ผมตัดสินใจ
 
-1. **เก็บเงินเป็น INTEGER หน่วยสตางค์ ไม่ใช่ REAL** โปรเจกต์ ETL ก่อนหน้าผมเก็บราคาเป็น REAL แล้วเจอปัญหาทศนิยมลอยตอนบวกยอด (`0.1 + 0.2 != 0.3`) เงินของธนาคารต้องบวกแล้วตรงทุกสตางค์ เลยเก็บ `amount_satang` เป็นจำนวนเต็ม แล้วค่อยหาร 100 ตอนแสดงผลเท่านั้น
-2. **รันซ้ำกี่รอบข้อมูลก็ไม่ซ้ำ (idempotent)** silver ใช้ `event_id` เป็น primary key แล้ว upsert (`ON CONFLICT DO UPDATE`) ส่วน raw กับ quarantine ไม่มี key ที่ไม่ซ้ำ เลยลบของไฟล์นั้นแล้วใส่ใหม่ ทุกอย่างของหนึ่งวันอยู่ใน transaction เดียว ถ้าพังกลางทางของเดิมไม่หาย และ `ingested_at` ใช้เวลาเที่ยงคืนหลังวันของไฟล์ ไม่ใช่ `now()` ผลจึงเหมือนเดิมทุกครั้งที่ backfill
-3. **แถวเสียไม่ทิ้ง แต่เก็บพร้อมเหตุผล** ทุกแถวที่ไม่ผ่านกฎลง `silver_quarantine` พร้อม `reject_reason` และตรวจได้ว่า `rows_read = silver + quarantine` ทุกวัน ถ้าวันไหนเสียเกิน 15% จะ HALTED วันนั้นแต่ไม่หยุดวันอื่น
-4. **Dedup หลังกรองแถวเสีย** ถ้าเช็ก `event_id` ซ้ำก่อน สำเนาที่เสียซึ่งมาก่อนจะทำให้แถวดีที่ตามมาโดนทิ้ง
-5. **Query วงเงิน 50,000 บาท ใช้ window function** `SUM(amount_satang) OVER (PARTITION BY account_id, event_date ORDER BY event_ts_utc, event_id)` หายอดสะสม แล้วเก็บรายการแรกที่ทำให้เกิน ใส่ `event_id` ใน ORDER BY กันเวลาเท่ากันแล้วผลสลับ
-6. **Structuring แยกจากวงเงิน** คนที่หลบเกณฑ์จะโอนครั้งละไม่ถึง 50,000 หลายครั้ง เลยใช้หน้าต่างเลื่อน 60 นาทีจริง (`RANGE BETWEEN 3600 PRECEDING`) ไม่ใช่ตัดตามชั่วโมง และไม่ได้ลอกช่วงตัวเลขจาก generator มาตั้งกฎ
-7. **PDPA: ข้อมูลส่วนบุคคลไม่เข้า warehouse เลย** เลขบัตร hash ด้วย SHA-256 + salt (จาก env), เบอร์เหลือ 4 ตัวท้าย, ชื่อเหลือชื่อต้น + อักษรแรกนามสกุล ทำตอนโหลด มีเทสต์ dump ทั้ง DB แล้วต้องหาข้อมูลจริงไม่เจอ
-8. **SQLite ก่อน DuckDB** ข้อมูล 30,000 แถวไม่ต้องการ engine แบบ columnar และ SQLite มากับ Python ไม่ต้องลงอะไรเพิ่ม ถ้าข้อมูลโตเป็นหลักล้านแถวค่อยย้ายเป็น DuckDB + Parquet แบ่ง partition ตามวัน
+1. **เก็บเงินเป็น INTEGER หน่วยสตางค์ ไม่ใช่ REAL** โปรเจกต์ ETL ก่อนหน้าผมเก็บราคาเป็น REAL ซึ่งบวกกันแล้วคลาดได้ (`0.1 + 0.2 != 0.3`) เงินในบัญชีต้องตรงทุกสตางค์ เลยเก็บ `amount_satang` เป็นจำนวนเต็มแล้วหาร 100 ตอนแสดงผลเท่านั้น
+2. **รันซ้ำกี่รอบข้อมูลก็ไม่ซ้ำ** silver ใช้ `event_id` เป็น primary key แล้ว upsert ส่วน raw กับ quarantine ไม่มี key ที่ไม่ซ้ำ จึงลบของไฟล์นั้นแล้วใส่ใหม่ ทั้งหมดของหนึ่งวันอยู่ใน transaction เดียว และ `ingested_at` ใช้ "เที่ยงคืนหลังวันของไฟล์" แทน `now()` ผลจึงเหมือนเดิมทุกครั้งที่ backfill
+3. **แถวเสียไม่ทิ้ง แต่เก็บลงตารางพร้อมเหตุผล** (โปรเจกต์ก่อนเขียนลง CSV ที่ถูกเขียนทับ) ถ้าวันไหนเสียเกิน 15% วันนั้น HALTED แต่วันอื่นโหลดต่อ
+4. **Dedup หลังกรองแถวเสีย** ถ้าเช็กซ้ำก่อน สำเนาที่เสียซึ่งมาก่อนจะทำให้แถวดีที่ตามมาโดนทิ้ง
+5. **Structuring แยกจากวงเงิน** คนที่หลบเกณฑ์จะโอนครั้งละไม่ถึง 50,000 หลายครั้ง จึงใช้หน้าต่างเลื่อน 60 นาทีจริง ไม่ใช่ตัดตามชั่วโมง และไม่ได้เอาช่วงตัวเลขจาก generator มาตั้งกฎ (นั่นคือการลอกเฉลย)
+6. **PDPA ทำตอนโหลด ไม่ใช่ตอนแสดงผล** ข้อมูลส่วนบุคคลจริงไม่เข้า warehouse เลย
+7. **SQLite ก่อน DuckDB** ข้อมูล 30,000 แถวยังไม่ต้องใช้ engine แบบ columnar และ SQLite มี window function ที่ต้องใช้ครบ
 
-เหตุผลเต็ม ทางเลือกที่ตัดทิ้ง และบั๊กที่เจอระหว่างทางอยู่ใน [`docs/decision_log.md`](docs/decision_log.md)
+เหตุผลเต็ม ทางเลือกที่ตัดทิ้ง และบั๊กที่เจอระหว่างทางอยู่ใน [`docs/decision_log.md`](docs/decision_log.md) spec ของตารางและกฎอยู่ใน [`SPEC.md`](SPEC.md)
 
 ---
 
-## โครงสร้าง
+## ข้อจำกัดที่รู้อยู่
 
-| ไฟล์ | หน้าที่ |
-|---|---|
-| `pipeline/contracts.py` | ค่าคงที่, DDL, กฎ DQ `validate_event_row()` |
-| `pipeline/load.py` | `load_day()` raw → silver / quarantine + run log ใน transaction เดียว |
-| `pipeline/run_all.py` | วนทุกไฟล์ใน `data/raw` แล้วสร้าง Gold marts |
-| `pipeline/pii.py` | PDPA: hash เลขบัตร, mask เบอร์/ชื่อ ก่อนลง `dim_users` |
-| `sql/marts.sql` | Gold marts 9 ตาราง (DROP + CREATE รันซ้ำได้) |
-| `pipeline/marts.py` | รัน `sql/marts.sql` ใน transaction เดียว |
-| `pipeline/detectors.py` | จับแอปล่ม, release regression, structuring จาก mart (ไม่อ่านเฉลย) |
-| `pipeline/evaluate_truth.py` | เทียบผล detector กับ `truth.json` |
-| `pipeline/report.py` + `app.py` | query ของ dashboard (อ่าน mart เท่านั้น) + หน้า Streamlit |
+- **ข้อมูลสังเคราะห์** detector ถูกออกแบบมาให้จับเหตุการณ์ที่ generator ฝังไว้ ยังไม่เคยลองกับข้อมูลจริง
+- **seed 123 detector แอปล่ม recall 50%** ชั่วโมงที่ล่มชั่วโมงที่สองมีคนโอนน้อย จำนวนที่พังไม่ถึงเกณฑ์ขั้นต่ำ 3 รายการ ถ้าจะแก้ต้องดู session ที่หายไปด้วย ไม่ใช่แค่อัตราโอนพัง
+- **เกินวงเงินอย่างเดียวยังไม่ใช่เรื่องผิด** 169 บัญชี-วันส่วนใหญ่เป็นลูกค้าปกติที่โอนเยอะ mart นี้มีไว้ให้คนตรวจต่อ
+- Gold marts สร้างใหม่ทั้งหมดทุกรอบ เร็วพอสำหรับ 30,000 แถว (ไม่ถึงวินาที) แต่ถ้าข้อมูลโตมากต้องเปลี่ยนเป็น incremental
+- `pipeline_runs` เพิ่มแถวทุกครั้งที่รัน (ตั้งใจเก็บประวัติ) mart อ่านเฉพาะรอบล่าสุดของแต่ละวัน
+- บน Streamlit Community Cloud ฐานข้อมูลไม่ถาวร แอปสร้างใหม่จาก seed 42 ทุกครั้งที่รีสตาร์ต ตัวเลขจึงเท่าเดิมเสมอ
 
-## Gold marts
+---
 
-| ตาราง | คำตอบ |
-|---|---|
-| `mart_customer_daily` | สรุปรายวันต่อลูกค้า: events, sessions, โอนสำเร็จ/ล้มเหลว, ยอดเงิน |
-| `mart_over_limit` | รายการแรกที่ทำให้ยอดโอนสะสมต่อบัญชีต่อวันเกิน 50,000 บาท (`SUM() OVER`) |
-| `mart_structuring_alerts` | โอน ≥ 4 ครั้งใน 60 นาที ครั้งละ < 50,000 แต่รวม > 50,000 (`RANGE 3600 PRECEDING`) |
-| `mart_dormant_customers` | ลูกค้าที่ไม่มีธุรกรรม 14 วันขึ้นไป |
-| `mart_channel_daily` | สัดส่วน Android / iOS รายวัน |
-| `mart_transfer_funnel_daily` | start → confirm → complete ต่อวัน × ช่องทาง × เวอร์ชัน |
-| `mart_hourly_health` | อัตราโอนล้มเหลวรายชั่วโมง |
-| `mart_dq_daily`, `mart_quarantine_reasons` | แถวเสียรายวันและเหตุผล |
+## แนวทางพัฒนาต่อ
 
-## ผลลัพธ์ (seed 42)
+1. ย้ายเป็น DuckDB + Parquet แบ่ง partition ตามวัน แล้ว benchmark กับ SQLite ที่ข้อมูลใหญ่ขึ้น 100 เท่า
+2. Gold marts แบบ incremental ตาม `event_date`
+3. detector แอปล่มดู session ที่หายไปด้วย (แก้ recall ที่ seed 123)
+4. รันอัตโนมัติรายวันบน GitHub Actions แบบ `financial-etl-pipeline`
 
-- อ่าน 30,570 แถว → silver 29,144 + quarantine 1,426 (rows_read = silver + quarantine ทุกวัน) ไม่มีวัน HALTED
-- 169 บัญชี-วันที่ยอดโอนเกิน 50,000 บาท, 5 เคส structuring, 5 ลูกค้าไม่โอน 14 วันขึ้นไป
+---
 
-| Incident | Precision | Recall |
-|---|---:|---:|
-| app_outage (ชั่วโมงที่ล่ม) | 100% | 100% |
-| release_regression (Android 2.4.0) | 100% | 100% |
-| structuring (บัญชี + วัน) | 100% | 100% |
+## บทบาทของคน vs AI
 
-ข้อจำกัด: ที่ seed 123 detector แอปล่มจับได้ 1 จาก 2 ชั่วโมง เพราะชั่วโมงที่สองมีโอนน้อยจนพังไม่ถึงเกณฑ์ขั้นต่ำ 3 รายการ
+โปรเจกต์นี้พัฒนาโดยเจ้าของ repo โดยมี AI (Claude) ช่วยสอน ไกด์ และรีวิว
 
-## ถ้าทำต่อ (v2)
-
-- ย้ายเป็น DuckDB + Parquet แบ่ง partition ตามวัน แล้ว benchmark กับ SQLite ที่ข้อมูลใหญ่ขึ้น 100 เท่า
-- mart แบบ incremental ตาม `event_date` แทนสร้างใหม่ทั้งหมด
-- detector แอปล่มดู session ที่หายไปด้วย ไม่ใช่แค่อัตราโอนพัง (แก้ recall 50% ที่ seed 123)
-- ตั้ง schedule รันรายวันบน GitHub Actions แบบโปรเจกต์ financial-etl-pipeline
+- **ผมเขียนเอง (AI สอนทีละขั้นและรีวิวโค้ด):** กฎ DQ 5 ข้อใน `validate_event_row()`, `load_day()` (transaction, upsert, quarantine, run log, DQ gate), `run_all()` และการตัดสินใจในหัวข้อด้านบน
+- **ให้ AI ช่วยเขียน:** แปลง DDL เป็น SQLite และ `SPEC.md`, generator ข้อมูลสังเคราะห์, เทสต์จาก spec, CI, Gold marts (`sql/marts.sql`), PDPA masking, detectors + evaluator, dashboard Streamlit และ README ทุกส่วนผ่านเทสต์และ CI ชุดเดียวกัน
