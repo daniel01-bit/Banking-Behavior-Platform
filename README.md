@@ -7,7 +7,6 @@
 
 Data pipeline แบบ Medallion (Python + SQLite) สำหรับข้อมูลพฤติกรรมการใช้แอปธนาคาร: อ่าน event ดิบรายวัน → ตรวจคุณภาพและแยกแถวเสียพร้อมเหตุผล → โหลดลง silver แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ → สร้าง Gold marts ด้วย SQL (เช็กวงเงินโอน 50,000 บาท/วัน, structuring, ลูกค้าหยุดใช้งาน) → detector จับเหตุการณ์ผิดปกติ แล้ววัดผลเทียบกับเฉลย
 
-**ลองเปิด dashboard:** https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/
 
 ```text
 generator (seed 42) ──► data/raw/events_YYYY-MM-DD.jsonl ──► load_day() ──► warehouse.db
