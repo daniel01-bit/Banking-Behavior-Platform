@@ -2,6 +2,8 @@
 
 > **สถานะ (11 ธ.ค. 2026): v1 เสร็จ** Pipeline ครบ Raw → Silver/Quarantine → Gold marts → Detectors → Dashboard เทสต์ 68 ข้อผ่าน, CI รัน end-to-end ทุก push และ detector จับเหตุการณ์ที่ฝังไว้ได้ครบ (Precision/Recall 100% ที่ seed 42)
 
+**Live dashboard:** https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/
+
 ![Dashboard](docs/img/dashboard.png)
 
 โปรเจกต์ Data Engineering แบบ Medallion (`Raw -> Silver + Quarantine -> DQ Gate -> Gold SQL Marts -> Detectors`) บน **SQLite** สำหรับจำลองและตรวจจับพฤติกรรมแอปธนาคาร
