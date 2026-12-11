@@ -44,7 +44,7 @@ data/truth/truth.json  ◄──── evaluate_truth (Precision / Recall) ◄�
 | PDPA | `pipeline/pii.py` | ก่อนลง `dim_users`: เลขบัตร → SHA-256 + salt (`PII_SALT`), เบอร์เหลือ 4 ตัวท้าย, ชื่อเหลือ "ชื่อต้น + อักษรแรกของนามสกุล" |
 | Gold marts | `sql/marts.sql`, `pipeline/marts.py` | 9 mart สร้างใหม่ทั้งหมด (DROP + CREATE) ใน transaction เดียว |
 | Detectors | `pipeline/detectors.py`, `pipeline/evaluate_truth.py` | อ่านจาก mart เท่านั้น ไม่แตะเฉลย แล้ว `evaluate_truth` เทียบผลกับ `truth.json` และเขียนตารางลง GitHub Step Summary |
-| Dashboard | `app.py`, `pipeline/report.py` | Streamlit อ่านจาก mart เท่านั้น: KPI, สัดส่วนช่องทาง, แนวโน้มแถวเสีย, รายการเกินวงเงิน, structuring, ลูกค้าหยุดใช้งาน, run log ถ้ายังไม่มี `warehouse.db` แอปจะสร้างข้อมูลและรัน pipeline เองครั้งแรก |
+| Dashboard | `app.py`, `pipeline/report.py`, `.streamlit/config.toml` | Streamlit ธีมน้ำเงินเข้ม มีโหมดมืดและโหมดสว่าง (ตามระบบของผู้ใช้ สลับได้ที่เมนู ⋮ → Settings) อ่านจาก mart เท่านั้น: KPI, สัดส่วนช่องทาง, แนวโน้มแถวเสีย, รายการเกินวงเงิน, structuring, ลูกค้าหยุดใช้งาน, run log ถ้ายังไม่มี `warehouse.db` แอปจะสร้างข้อมูลและรัน pipeline เองครั้งแรก |
 
 ### Gold marts
 
@@ -61,7 +61,13 @@ data/truth/truth.json  ◄──── evaluate_truth (Precision / Recall) ◄�
 
 ### ภาพหน้าจอ
 
-![Dashboard](docs/img/dashboard.png)
+![Dashboard (dark)](docs/img/dashboard.png)
+
+<details><summary>โหมดสว่าง</summary>
+
+![Dashboard (light)](docs/img/dashboard_light.png)
+
+</details>
 
 ---
 

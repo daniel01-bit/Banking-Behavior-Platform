@@ -35,7 +35,8 @@ def ensure_warehouse(db_path: Path) -> Path:
 
 st.set_page_config(page_title="Banking Behavior Platform", layout="wide")
 st.title("Banking Behavior Platform")
-st.caption("ข้อมูลสังเคราะห์ 600 ผู้ใช้ × 30 วัน (พ.ย. 2026) · อ่านจาก Gold marts ใน SQLite")
+st.caption("ข้อมูลสังเคราะห์ 600 ผู้ใช้ × 30 วัน (พ.ย. 2026) · อ่านจาก Gold marts ใน SQLite · "
+           "สลับโหมดมืด/สว่างได้ที่เมนู ⋮ → Settings → Theme")
 
 ensure_warehouse(DB_PATH)
 
