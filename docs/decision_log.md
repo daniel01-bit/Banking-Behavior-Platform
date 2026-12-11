@@ -86,3 +86,14 @@
 - release regression: confirm rate < 80% (ปกติ ~92%) ในวันที่มี start ≥ 30 และต้องเป็นแบบนี้ ≥ 3 วัน ตอนแรกใช้แค่วันเดียว iOS 2.3.0 โดนจับผิด 1 วัน (76%)
 - seed 42: ทั้ง 3 เหตุการณ์ได้ Precision / Recall 100%
 - ลองกับ seed อื่น: seed 123 แอปล่มจับได้ 1 จาก 2 ชั่วโมง (recall 50%) เพราะชั่วโมงนั้นมีโอนน้อยจนพังไม่ถึง 3 รายการ ยอมรับไว้ก่อน ถ้าจะแก้ต้องดู session ที่หายไปด้วย ไม่ใช่แค่อัตราพัง
+
+---
+
+## Hero Day 4 (2026-12-11) — ปล่อยงาน
+
+### 14. Dashboard สร้าง warehouse เองถ้ายังไม่มี
+- `warehouse.db` กับ `data/` ไม่อยู่ใน git (ข้อมูลสร้างใหม่ได้จาก seed) แต่ Streamlit Community Cloud มีแค่โค้ดจาก repo
+- ที่เลือก: `app.py` เรียก generator (seed 42) → `run_all` → `build_marts` ครั้งแรกที่เปิด แล้ว cache ด้วย `st.cache_resource` ใช้โค้ด pipeline ตัวเดียวกับ CLI ไม่มีทางลัด ตัวเลขบน dashboard จึงตรงกับ CI
+- **ทางเลือกที่ตัดออก:** commit `warehouse.db` (14 MB, binary, เก่าทันทีที่แก้โค้ด) และโหลดจาก cloud storage (ต้องมี credentials)
+- ตรวจแล้ว: เริ่มจากไม่มี DB สร้างเสร็จในไม่กี่วินาที KPI ตรงกับ `evaluate_truth` (30,570 / 29,144 / 1,426, 169 เกินวงเงิน, 5 structuring)
+

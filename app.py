@@ -1,7 +1,8 @@
 """Streamlit dashboard: streamlit run app.py
 
 อ่านจาก Gold marts ผ่าน pipeline/report.py เท่านั้น (ไม่ query silver ตรง)
-ก่อนเปิดต้องรัน `python -m pipeline.run_all` ให้มี warehouse.db ก่อน
+ถ้ายังไม่มี warehouse.db (เช่นตอน deploy บน Streamlit Community Cloud) จะสร้างให้เอง:
+generator seed 42 -> run_all 30 วัน -> Gold marts ใช้เวลาประมาณ 10 วินาที ครั้งเดียวต่อ container
 """
 
 from __future__ import annotations
@@ -12,17 +13,31 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from generator.generate_data import generate_dataset
 from pipeline import report
+from pipeline.marts import build_marts
+from pipeline.run_all import run_all
 
 DB_PATH = Path(os.environ.get("WAREHOUSE_DB", "warehouse.db"))
+RAW_DIR = Path("data/raw")
+
+
+@st.cache_resource(show_spinner="กำลังสร้างข้อมูลสังเคราะห์และรัน pipeline (ครั้งแรกครั้งเดียว)...")
+def ensure_warehouse(db_path: Path) -> Path:
+    """สร้าง warehouse จาก generator ถ้ายังไม่มี ใช้ pipeline ตัวเดียวกับ CLI ทุกขั้น."""
+    if not db_path.exists():
+        if not any(RAW_DIR.glob("events_*.jsonl")):
+            generate_dataset(seed=42, days=30, out_dir="data")
+        run_all(raw_dir=RAW_DIR, db_path=db_path)
+        build_marts(db_path=db_path, raw_dir=RAW_DIR)
+    return db_path
+
 
 st.set_page_config(page_title="Banking Behavior Platform", layout="wide")
 st.title("Banking Behavior Platform")
 st.caption("ข้อมูลสังเคราะห์ 600 ผู้ใช้ × 30 วัน (พ.ย. 2026) · อ่านจาก Gold marts ใน SQLite")
 
-if not DB_PATH.exists():
-    st.error(f"ไม่พบ {DB_PATH} ให้รัน `python -m pipeline.run_all` ก่อน")
-    st.stop()
+ensure_warehouse(DB_PATH)
 
 k = report.kpis(DB_PATH)
 

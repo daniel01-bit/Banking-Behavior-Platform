@@ -1,6 +1,8 @@
 # Banking Behavior Platform (Truth-Harness Data Engineering Pipeline)
 
-> **สถานะปัจจุบัน (7 ธ.ค. 2026):** Pipeline ครบ Raw → Silver/Quarantine → Gold marts → Detectors → Dashboard เทสต์ 68 ข้อผ่าน และ detector จับเหตุการณ์ที่ฝังไว้ได้ครบ (Precision/Recall 100% ที่ seed 42)
+> **สถานะ (11 ธ.ค. 2026): v1 เสร็จ** Pipeline ครบ Raw → Silver/Quarantine → Gold marts → Detectors → Dashboard เทสต์ 68 ข้อผ่าน, CI รัน end-to-end ทุก push และ detector จับเหตุการณ์ที่ฝังไว้ได้ครบ (Precision/Recall 100% ที่ seed 42)
+
+![Dashboard](docs/img/dashboard.png)
 
 โปรเจกต์ Data Engineering แบบ Medallion (`Raw -> Silver + Quarantine -> DQ Gate -> Gold SQL Marts -> Detectors`) บน **SQLite** สำหรับจำลองและตรวจจับพฤติกรรมแอปธนาคาร
 
@@ -30,7 +32,7 @@ flowchart LR
 - [x] **Day 2 (5 ธ.ค.):** `load_day()` รันซ้ำได้ (upsert silver, quarantine พร้อมเหตุผล, raw_events, `pipeline_runs`, DQ gate 15%) + `run_all` 30 วัน
 - [x] **Day 3 (7 ธ.ค.):** Gold marts 9 ตาราง (`sql/marts.sql`), PDPA masking, detectors + evaluator, Streamlit dashboard
 - [x] **CI:** GitHub Actions (pytest + ruff)
-- [ ] **Day 4 (8 ธ.ค.):** deploy dashboard + ทบทวนโค้ดและซ้อมเล่า
+- [x] **Day 4 (11 ธ.ค.):** dashboard สร้าง warehouse เองถ้ายังไม่มี (พร้อม deploy บน Streamlit Community Cloud), README ฉบับสมบูรณ์ + ภาพ dashboard, หัวข้อ "สิ่งที่ผมตัดสินใจ"
 
 ---
 
@@ -50,12 +52,29 @@ python -m pip install -r requirements-app.txt
 streamlit run app.py
 ```
 
+ถ้ายังไม่มี `warehouse.db` ตัว app จะรัน generator (seed 42) → `run_all` → Gold marts ให้เองครั้งแรก (~10 วินาที) จึง deploy บน [Streamlit Community Cloud](https://share.streamlit.io) ได้ทันที: เลือก repo นี้, branch `main`, main file `app.py`, ใน Advanced settings เลือก Python 3.12 ขึ้นไป
+
 รันเทสต์:
 
 ```powershell
 python -m pytest -q
 ruff check .
 ```
+
+---
+
+## สิ่งที่ผมตัดสินใจ
+
+1. **เก็บเงินเป็น INTEGER หน่วยสตางค์ ไม่ใช่ REAL** โปรเจกต์ ETL ก่อนหน้าผมเก็บราคาเป็น REAL แล้วเจอปัญหาทศนิยมลอยตอนบวกยอด (`0.1 + 0.2 != 0.3`) เงินของธนาคารต้องบวกแล้วตรงทุกสตางค์ เลยเก็บ `amount_satang` เป็นจำนวนเต็ม แล้วค่อยหาร 100 ตอนแสดงผลเท่านั้น
+2. **รันซ้ำกี่รอบข้อมูลก็ไม่ซ้ำ (idempotent)** silver ใช้ `event_id` เป็น primary key แล้ว upsert (`ON CONFLICT DO UPDATE`) ส่วน raw กับ quarantine ไม่มี key ที่ไม่ซ้ำ เลยลบของไฟล์นั้นแล้วใส่ใหม่ ทุกอย่างของหนึ่งวันอยู่ใน transaction เดียว ถ้าพังกลางทางของเดิมไม่หาย และ `ingested_at` ใช้เวลาเที่ยงคืนหลังวันของไฟล์ ไม่ใช่ `now()` ผลจึงเหมือนเดิมทุกครั้งที่ backfill
+3. **แถวเสียไม่ทิ้ง แต่เก็บพร้อมเหตุผล** ทุกแถวที่ไม่ผ่านกฎลง `silver_quarantine` พร้อม `reject_reason` และตรวจได้ว่า `rows_read = silver + quarantine` ทุกวัน ถ้าวันไหนเสียเกิน 15% จะ HALTED วันนั้นแต่ไม่หยุดวันอื่น
+4. **Dedup หลังกรองแถวเสีย** ถ้าเช็ก `event_id` ซ้ำก่อน สำเนาที่เสียซึ่งมาก่อนจะทำให้แถวดีที่ตามมาโดนทิ้ง
+5. **Query วงเงิน 50,000 บาท ใช้ window function** `SUM(amount_satang) OVER (PARTITION BY account_id, event_date ORDER BY event_ts_utc, event_id)` หายอดสะสม แล้วเก็บรายการแรกที่ทำให้เกิน ใส่ `event_id` ใน ORDER BY กันเวลาเท่ากันแล้วผลสลับ
+6. **Structuring แยกจากวงเงิน** คนที่หลบเกณฑ์จะโอนครั้งละไม่ถึง 50,000 หลายครั้ง เลยใช้หน้าต่างเลื่อน 60 นาทีจริง (`RANGE BETWEEN 3600 PRECEDING`) ไม่ใช่ตัดตามชั่วโมง และไม่ได้ลอกช่วงตัวเลขจาก generator มาตั้งกฎ
+7. **PDPA: ข้อมูลส่วนบุคคลไม่เข้า warehouse เลย** เลขบัตร hash ด้วย SHA-256 + salt (จาก env), เบอร์เหลือ 4 ตัวท้าย, ชื่อเหลือชื่อต้น + อักษรแรกนามสกุล ทำตอนโหลด มีเทสต์ dump ทั้ง DB แล้วต้องหาข้อมูลจริงไม่เจอ
+8. **SQLite ก่อน DuckDB** ข้อมูล 30,000 แถวไม่ต้องการ engine แบบ columnar และ SQLite มากับ Python ไม่ต้องลงอะไรเพิ่ม ถ้าข้อมูลโตเป็นหลักล้านแถวค่อยย้ายเป็น DuckDB + Parquet แบ่ง partition ตามวัน
+
+เหตุผลเต็ม ทางเลือกที่ตัดทิ้ง และบั๊กที่เจอระหว่างทางอยู่ใน [`docs/decision_log.md`](docs/decision_log.md)
 
 ---
 
@@ -97,4 +116,11 @@ ruff check .
 | release_regression (Android 2.4.0) | 100% | 100% |
 | structuring (บัญชี + วัน) | 100% | 100% |
 
-ข้อจำกัด: ที่ seed 123 detector แอปล่มจับได้ 1 จาก 2 ชั่วโมง เพราะชั่วโมงที่สองมีโอนน้อยจนพังไม่ถึงเกณฑ์ขั้นต่ำ 3 รายการ รายละเอียดเหตุผลของทุกการตัดสินใจอยู่ใน [`docs/decision_log.md`](docs/decision_log.md)
+ข้อจำกัด: ที่ seed 123 detector แอปล่มจับได้ 1 จาก 2 ชั่วโมง เพราะชั่วโมงที่สองมีโอนน้อยจนพังไม่ถึงเกณฑ์ขั้นต่ำ 3 รายการ
+
+## ถ้าทำต่อ (v2)
+
+- ย้ายเป็น DuckDB + Parquet แบ่ง partition ตามวัน แล้ว benchmark กับ SQLite ที่ข้อมูลใหญ่ขึ้น 100 เท่า
+- mart แบบ incremental ตาม `event_date` แทนสร้างใหม่ทั้งหมด
+- detector แอปล่มดู session ที่หายไปด้วย ไม่ใช่แค่อัตราโอนพัง (แก้ recall 50% ที่ seed 123)
+- ตั้ง schedule รันรายวันบน GitHub Actions แบบโปรเจกต์ financial-etl-pipeline
