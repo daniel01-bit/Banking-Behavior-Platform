@@ -182,5 +182,5 @@ Full reasoning, rejected alternatives and bugs found along the way: [`docs/decis
 
 Built by the repo owner, with AI (Claude) teaching, guiding and reviewing.
 
-- **Written by me (taught step by step, code reviewed by AI):** the 5 DQ rules in `validate_event_row()`, `load_day()` (transaction, upsert, quarantine, run log, DQ gate), `run_all()`, and the decisions above.
-- **Written with AI help:** the SQLite DDL conversion and `SPEC.md`, the synthetic data generator, spec tests, CI, Gold marts (`sql/marts.sql`), PDPA masking, detectors + evaluator, the Streamlit dashboard and the README. Everything passes the same tests and CI.
+- **Written by me (code reviewed by AI):** the 5 DQ rules in `validate_event_row()`, `load_day()` (transaction, upsert, quarantine, run log, DQ gate), `run_all()`, and the decisions above.
+- **Written with AI help:** the SQLite DDL conversion and `SPEC.md`, the synthetic data generator, spec tests, CI, Gold marts (`sql/marts.sql`), PDPA masking, detectors + evaluator, the Streamlit dashboard. Everything passes the same tests and CI.
