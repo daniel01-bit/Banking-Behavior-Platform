@@ -46,12 +46,12 @@ flowchart LR
 
 | ชั้น | ตาราง | เก็บอะไร |
 | :--- | :--- | :--- |
-| 🥉 Bronze | `raw_events` | event ดิบตามที่ได้รับ ไม่แก้อะไร |
-| 🥈 Silver | `silver_events` | แถวที่ผ่านกฎ สะอาด เวลาเป็น UTC และ `event_id` ไม่ซ้ำ |
-| 🥈 Silver | `silver_quarantine` | แถวเสีย พร้อม `reject_reason` |
-| ⚙️ Ops | `pipeline_runs` | ผลของแต่ละรอบ: จำนวนแถว, % แถวเสีย, `PASS` / `HALTED` |
-| 🔒 Dim | `dim_users` | ข้อมูลลูกค้าที่ mask PII แล้ว (PDPA) |
-| 🥇 Gold | `mart_*` 9 ตาราง | สรุปจาก `sql/marts.sql` ให้ detector และ dashboard อ่าน |
+|  Bronze | `raw_events` | event ดิบตามที่ได้รับ ไม่แก้อะไร |
+|  Silver | `silver_events` | แถวที่ผ่านกฎ สะอาด เวลาเป็น UTC และ `event_id` ไม่ซ้ำ |
+|  Silver | `silver_quarantine` | แถวเสีย พร้อม `reject_reason` |
+|  Ops | `pipeline_runs` | ผลของแต่ละรอบ: จำนวนแถว, % แถวเสีย, `PASS` / `HALTED` |
+|  Dim | `dim_users` | ข้อมูลลูกค้าที่ mask PII แล้ว (PDPA) |
+|  Gold | `mart_*` 9 ตาราง | สรุปจาก `sql/marts.sql` ให้ detector และ dashboard อ่าน |
 
 ---
 
