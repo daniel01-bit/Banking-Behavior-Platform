@@ -9,18 +9,50 @@ A Medallion-style data pipeline (Python + SQLite) for banking-app behavior event
 
 **Try the dashboard online:** https://banking-behavior-platform-gujxv8kxynezhy6jnmvpjj.streamlit.app/
 
-```text
-generator (seed 42) ──► data/raw/events_YYYY-MM-DD.jsonl ──► load_day() ──► warehouse.db
-        │                                                        │            ├─ raw_events          (raw, as received)
-        │                                                        │            ├─ silver_events       (clean, UTC, deduplicated)
-        │                                                        │            ├─ silver_quarantine   (bad rows + reject_reason)
-        │                                                        │            ├─ pipeline_runs       (one row per run)
-        │                                          DQ gate > 15% → HALTED     ├─ dim_users           (PII masked)
-        │                                                                     └─ mart_* x 9          (Gold, sql/marts.sql)
-        ▼                                                                              │
-data/truth/truth.json  ◄──── evaluate_truth (Precision / Recall) ◄──── detectors ◄─────┤
-(answer key, detectors never read it)                                                   └──► app.py (Streamlit)
+```mermaid
+flowchart LR
+    G["Generator<br/>seed 42"] --> R["data/raw/<br/>events_YYYY-MM-DD.jsonl"] --> L["load_day()<br/>5 DQ rules + dedup"]
+    L -.-> Q{"DQ gate<br/>bad rows &gt; 15% → HALTED"}
+    G -.-> T[("truth.json<br/>answer key (detectors never read it)")]
+    subgraph WH["warehouse.db (SQLite)"]
+        direction TB
+        subgraph B["Bronze"]
+            RE["raw_events"]
+        end
+        subgraph S["Silver"]
+            SE["silver_events"]
+            SQ["silver_quarantine"]
+            PR["pipeline_runs"]
+            DU["dim_users"]
+        end
+        subgraph GD["Gold"]
+            MA["mart_* x 9<br/>sql/marts.sql"]
+        end
+        B --> S --> GD
+    end
+    L --> WH
+    MA --> D["detectors"] --> E["evaluate_truth<br/>Precision / Recall"]
+    T --> E
+    MA --> A["app.py<br/>Streamlit dashboard"]
+
+    classDef bronze fill:#f3e3d3,stroke:#a0522d,color:#000
+    classDef silver fill:#eef1f5,stroke:#708090,color:#000
+    classDef gold fill:#fff4c2,stroke:#b8860b,color:#000
+    classDef out fill:#dbe9ff,stroke:#1f4e9c,color:#000
+    class RE bronze
+    class SE,SQ,PR,DU silver
+    class MA gold
+    class D,E,A out
 ```
+
+| Layer | Table | What it holds |
+| :--- | :--- | :--- |
+| 🥉 Bronze | `raw_events` | Raw events exactly as received |
+| 🥈 Silver | `silver_events` | Rows that pass the rules: clean, UTC, unique `event_id` |
+| 🥈 Silver | `silver_quarantine` | Bad rows with a `reject_reason` |
+| ⚙️ Ops | `pipeline_runs` | One row per run: row counts, bad-row %, `PASS` / `HALTED` |
+| 🔒 Dim | `dim_users` | Customers with PII masked (PDPA) |
+| 🥇 Gold | `mart_*` x 9 | Summaries from `sql/marts.sql` that detectors and the dashboard read |
 
 ---
 

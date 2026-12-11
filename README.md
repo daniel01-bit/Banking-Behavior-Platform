@@ -8,18 +8,50 @@
 Data pipeline แบบ Medallion (Python + SQLite) สำหรับข้อมูลพฤติกรรมการใช้แอปธนาคาร: อ่าน event ดิบรายวัน → ตรวจคุณภาพและแยกแถวเสียพร้อมเหตุผล → โหลดลง silver แบบรันซ้ำได้โดยข้อมูลไม่ซ้ำ → สร้าง Gold marts ด้วย SQL (เช็กวงเงินโอน 50,000 บาท/วัน, structuring, ลูกค้าหยุดใช้งาน) → detector จับเหตุการณ์ผิดปกติ แล้ววัดผลเทียบกับเฉลย
 
 
-```text
-generator (seed 42) ──► data/raw/events_YYYY-MM-DD.jsonl ──► load_day() ──► warehouse.db
-        │                                                        │            ├─ raw_events          (ดิบ ตามที่ได้รับ)
-        │                                                        │            ├─ silver_events       (สะอาด, UTC, ไม่ซ้ำ)
-        │                                                        │            ├─ silver_quarantine   (แถวเสีย + reject_reason)
-        │                                                        │            ├─ pipeline_runs       (ผลของแต่ละรอบ)
-        │                                          DQ gate > 15% → HALTED     ├─ dim_users           (PII ถูก mask แล้ว)
-        │                                                                     └─ mart_* 9 ตาราง     (Gold, sql/marts.sql)
-        ▼                                                                              │
-data/truth/truth.json  ◄──── evaluate_truth (Precision / Recall) ◄──── detectors ◄─────┤
-(เฉลย detector ห้ามอ่าน)                                                                └──► app.py (Streamlit)
+```mermaid
+flowchart LR
+    G["Generator<br/>seed 42"] --> R["data/raw/<br/>events_YYYY-MM-DD.jsonl"] --> L["load_day()<br/>DQ 5 กฎ + dedup"]
+    L -.-> Q{"DQ gate<br/>แถวเสีย &gt; 15% → HALTED"}
+    G -.-> T[("truth.json<br/>เฉลย (detector ห้ามอ่าน)")]
+    subgraph WH["warehouse.db (SQLite)"]
+        direction TB
+        subgraph B["Bronze"]
+            RE["raw_events"]
+        end
+        subgraph S["Silver"]
+            SE["silver_events"]
+            SQ["silver_quarantine"]
+            PR["pipeline_runs"]
+            DU["dim_users"]
+        end
+        subgraph GD["Gold"]
+            MA["mart_* 9 ตาราง<br/>sql/marts.sql"]
+        end
+        B --> S --> GD
+    end
+    L --> WH
+    MA --> D["detectors"] --> E["evaluate_truth<br/>Precision / Recall"]
+    T --> E
+    MA --> A["app.py<br/>Streamlit dashboard"]
+
+    classDef bronze fill:#f3e3d3,stroke:#a0522d,color:#000
+    classDef silver fill:#eef1f5,stroke:#708090,color:#000
+    classDef gold fill:#fff4c2,stroke:#b8860b,color:#000
+    classDef out fill:#dbe9ff,stroke:#1f4e9c,color:#000
+    class RE bronze
+    class SE,SQ,PR,DU silver
+    class MA gold
+    class D,E,A out
 ```
+
+| ชั้น | ตาราง | เก็บอะไร |
+| :--- | :--- | :--- |
+| 🥉 Bronze | `raw_events` | event ดิบตามที่ได้รับ ไม่แก้อะไร |
+| 🥈 Silver | `silver_events` | แถวที่ผ่านกฎ สะอาด เวลาเป็น UTC และ `event_id` ไม่ซ้ำ |
+| 🥈 Silver | `silver_quarantine` | แถวเสีย พร้อม `reject_reason` |
+| ⚙️ Ops | `pipeline_runs` | ผลของแต่ละรอบ: จำนวนแถว, % แถวเสีย, `PASS` / `HALTED` |
+| 🔒 Dim | `dim_users` | ข้อมูลลูกค้าที่ mask PII แล้ว (PDPA) |
+| 🥇 Gold | `mart_*` 9 ตาราง | สรุปจาก `sql/marts.sql` ให้ detector และ dashboard อ่าน |
 
 ---
 
